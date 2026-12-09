@@ -32,6 +32,19 @@
 #include "drv_priv.h"
 #include "util.h"
 
+/*
+ * Cap 2D surfaces at 16384x16384: even at 8 Bpp (ABGR16161616F) this is 2 GiB,
+ * leaving ~2 GiB of headroom for hardware tiling, alignment, CCS aux planes,
+ * and padding within 32-bit bo_metadata fields (32768x32768x4 would hit 4 GiB
+ * and overflow uint32_t).
+ */
+#define DRV_MAX_TEXTURE_2D_SIZE 16384
+/*
+ * Cap 1D DRM_FORMAT_R8 blobs to the largest 64 KiB-aligned size that fits in
+ * uint32_t, leaving headroom for stride, page, and VA alignments up to 64 KiB.
+ */
+#define DRV_MAX_BLOB_SIZE (UINT32_MAX & ~(65536u - 1))
+
 #ifdef DRV_AMDGPU
 extern const struct backend backend_amdgpu;
 #endif
@@ -233,8 +246,15 @@ struct combination *drv_get_combination(struct driver *drv, uint32_t format, uin
 struct bo *drv_bo_new(struct driver *drv, uint32_t width, uint32_t height, uint32_t format,
 		      uint64_t use_flags, bool is_test_buffer)
 {
-
+	int ret;
 	struct bo *bo;
+
+	ret = drv_validate_bo_dimensions(drv, width, height, format);
+	if (ret) {
+		errno = -ret;
+		return NULL;
+	}
+
 	bo = (struct bo *)calloc(1, sizeof(*bo));
 
 	if (!bo)
@@ -816,10 +836,24 @@ int drv_resource_info(struct bo *bo, uint32_t strides[DRV_MAX_PLANES],
 
 uint32_t drv_get_max_texture_2d_size(struct driver *drv)
 {
-	if (drv->backend->get_max_texture_2d_size)
-		return drv->backend->get_max_texture_2d_size(drv);
+	if (drv->backend->get_max_texture_2d_size) {
+		uint32_t size = drv->backend->get_max_texture_2d_size(drv);
+		if (size < DRV_MAX_TEXTURE_2D_SIZE)
+			return size;
+	}
 
-	return UINT32_MAX;
+	return DRV_MAX_TEXTURE_2D_SIZE;
+}
+
+uint32_t drv_get_max_blob_size(struct driver *drv)
+{
+	if (drv->backend->get_max_blob_size) {
+		uint32_t size = drv->backend->get_max_blob_size(drv);
+		if (size < DRV_MAX_BLOB_SIZE)
+			return size;
+	}
+
+	return DRV_MAX_BLOB_SIZE;
 }
 
 bool drv_is_protected_usage_permitted(struct driver *drv, uint64_t use_flags)

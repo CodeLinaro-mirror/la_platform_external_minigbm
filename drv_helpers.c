@@ -218,6 +218,48 @@ size_t drv_num_planes_from_modifier(struct driver *drv, uint32_t format, uint64_
 	return planes;
 }
 
+/*
+ * Validate that width and height are non-zero, within the driver's dimension
+ * limits (2D texture limit or 1D DRM_FORMAT_R8 blob limit), and that the
+ * minimum unaligned total size for the format fits in 32-bit metadata fields.
+ */
+int drv_validate_bo_dimensions(struct driver *drv, uint32_t width, uint32_t height, uint32_t format)
+{
+	const struct planar_layout *layout = layout_from_format(format);
+	const uint32_t max_texture_size = drv_get_max_texture_2d_size(drv);
+	uint64_t total_size = 0;
+
+	if (layout == NULL || width == 0 || height == 0)
+		return -EINVAL;
+
+	if (width > max_texture_size || height > max_texture_size) {
+		const bool is_blob = (format == DRM_FORMAT_R8 && height == 1);
+		const uint32_t max_blob_size = drv_get_max_blob_size(drv);
+
+		if (!is_blob || width > max_blob_size) {
+			drv_loge("buffer dimensions exceed limit (%ux%u, format=%#x)\n", width,
+				 height, format);
+			return -EINVAL;
+		}
+	}
+
+	for (size_t plane = 0; plane < layout->num_planes; plane++) {
+		uint32_t plane_width = DIV_ROUND_UP(width, layout->horizontal_subsampling[plane]);
+		uint32_t plane_height = DIV_ROUND_UP(height, layout->vertical_subsampling[plane]);
+		uint32_t stride = plane_width * layout->bytes_per_pixel[plane];
+
+		total_size += (uint64_t)stride * plane_height;
+	}
+
+	if (total_size > UINT32_MAX) {
+		drv_loge("buffer size exceeds 32 bits (%ux%u, format=%#x)\n", width, height,
+			 format);
+		return -EINVAL;
+	}
+
+	return 0;
+}
+
 uint32_t drv_height_from_format(uint32_t format, uint32_t height, size_t plane)
 {
 	const struct planar_layout *layout = layout_from_format(format);

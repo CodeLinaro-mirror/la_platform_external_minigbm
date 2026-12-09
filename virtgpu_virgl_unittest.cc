@@ -140,16 +140,16 @@ TEST(virtgpu_virgl_unit_test, emulated_nv12_largest_supported_size)
 	struct driver *drv = create_virgl_driver();
 	ASSERT_TRUE(drv);
 
-	/* The emulated R8 buffer is 65536x65535, just below 4GiB. */
-	struct bo *bo = drv_bo_create(drv, 65536, 43690, DRM_FORMAT_NV12, BO_USE_TEXTURE);
+	/* The emulated R8 buffer is 16384x24576 (at the 16384 2D texture limit). */
+	struct bo *bo = drv_bo_create(drv, 16384, 16384, DRM_FORMAT_NV12, BO_USE_TEXTURE);
 	ASSERT_TRUE(bo);
 
-	EXPECT_EQ(drv_bo_get_plane_stride(bo, 0), 65536u);
-	EXPECT_EQ(drv_bo_get_total_size(bo), (size_t)65536 * 65535);
+	EXPECT_EQ(drv_bo_get_plane_stride(bo, 0), 16384u);
+	EXPECT_EQ(drv_bo_get_total_size(bo), (size_t)16384 * 24576);
 
 	EXPECT_EQ(resource_create_count, 1);
-	EXPECT_EQ(last_resource_create.height, 65535u);
-	EXPECT_EQ(last_resource_create.size, 65536u * 65535u);
+	EXPECT_EQ(last_resource_create.height, 24576u);
+	EXPECT_EQ(last_resource_create.size, 16384u * 24576u);
 
 	drv_bo_destroy(bo);
 	drv_destroy(drv);

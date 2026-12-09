@@ -217,9 +217,10 @@ bool cros_gralloc_driver::is_supported(const struct cros_gralloc_buffer_descript
 	if (!get_resolved_format_and_use_flags(descriptor, &resolved_format, &resolved_use_flags))
 		return false;
 
-	// Allow blob buffers to go beyond the limit.
+	// Allow 1D blob buffers to go beyond the 2D texture limit
 	if (descriptor->droid_format == HAL_PIXEL_FORMAT_BLOB)
-		return true;
+		return descriptor->height == 1 &&
+		       descriptor->width <= drv_get_max_blob_size(drv_.get());
 
 	return descriptor->width <= max_texture_size && descriptor->height <= max_texture_size;
 }
