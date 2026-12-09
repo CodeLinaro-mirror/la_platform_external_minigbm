@@ -11,6 +11,7 @@
 #include <xf86drm.h>
 
 #include "gbm.h"
+#include "util.h"
 
 class MockDrm
 {
@@ -79,4 +80,15 @@ TEST(gbm_unit_test, valid_backend_name)
 	ASSERT_STREQ(backend_name, "Mock Backend");
 
 	gbm_device_destroy(gbm_device);
+}
+
+TEST(gbm_unit_test, align_64bit_with_uint32_alignment)
+{
+	const uint64_t near_4gib = 0xfffff001ull;
+	const uint64_t above_4gib = 0x100000001ull;
+	const uint32_t align = 4096u;
+
+	EXPECT_EQ(ALIGN(near_4gib, align), 0x100000000ull);
+	EXPECT_EQ(ALIGN(above_4gib, align), 0x100001000ull);
+	EXPECT_EQ(ALIGN(100u, 64u), 128u);
 }
