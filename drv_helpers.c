@@ -357,7 +357,10 @@ int drv_bo_from_format_and_padding(struct bo *bo, uint32_t stride, uint32_t stri
 				   uint32_t padding[DRV_MAX_PLANES])
 {
 	size_t p, num_planes;
-	uint32_t offset = 0;
+	uint64_t offset = 0;
+	uint32_t strides[DRV_MAX_PLANES] = { 0 };
+	uint32_t sizes[DRV_MAX_PLANES] = { 0 };
+	uint32_t offsets[DRV_MAX_PLANES] = { 0 };
 
 	num_planes = drv_num_planes_from_format(format);
 	assert(num_planes);
@@ -376,14 +379,27 @@ int drv_bo_from_format_and_padding(struct bo *bo, uint32_t stride, uint32_t stri
 	}
 
 	for (p = 0; p < num_planes; p++) {
-		bo->meta.strides[p] = subsample_stride(stride, stride_align, format, p);
-		bo->meta.sizes[p] =
-		    drv_size_from_format(format, bo->meta.strides[p], aligned_height, p) +
-		    padding[p];
-		bo->meta.offsets[p] = offset;
-		offset += bo->meta.sizes[p];
+		uint32_t plane_height = drv_height_from_format(format, aligned_height, p);
+		uint32_t plane_stride = subsample_stride(stride, stride_align, format, p);
+		uint64_t plane_size = (uint64_t)plane_stride * plane_height + padding[p];
+
+		if (offset + plane_size > UINT32_MAX) {
+			drv_loge("buffer size exceeds 32 bits (stride=%u, height=%u)\n", stride,
+				 aligned_height);
+			return -EINVAL;
+		}
+
+		strides[p] = plane_stride;
+		sizes[p] = (uint32_t)plane_size;
+		offsets[p] = (uint32_t)offset;
+		offset += plane_size;
 	}
 
+	for (p = 0; p < num_planes; p++) {
+		bo->meta.strides[p] = strides[p];
+		bo->meta.sizes[p] = sizes[p];
+		bo->meta.offsets[p] = offsets[p];
+	}
 	bo->meta.total_size = offset;
 	return 0;
 }
@@ -448,6 +464,20 @@ int drv_dumb_bo_create_ex(struct bo *bo, uint32_t width, uint32_t height, uint32
 	if (ret) {
 		drv_loge("DRM_IOCTL_MODE_CREATE_DUMB failed (%d, %d)\n", bo->drv->fd, errno);
 		return -errno;
+	}
+
+	/*
+	 * Cap pitch at drv_get_max_blob_size() as an arbitrary bound with
+	 * alignment headroom so subsample_stride() cannot overflow uint32_t.
+	 */
+	if (create_dumb.size > UINT32_MAX || create_dumb.pitch > drv_get_max_blob_size(bo->drv)) {
+		struct drm_mode_destroy_dumb destroy_dumb = { 0 };
+
+		drv_loge("dumb buffer exceeds 32-bit limits (size=%llu, pitch=%u)\n",
+			 create_dumb.size, create_dumb.pitch);
+		destroy_dumb.handle = create_dumb.handle;
+		drmIoctl(bo->drv->fd, DRM_IOCTL_MODE_DESTROY_DUMB, &destroy_dumb);
+		return -EINVAL;
 	}
 
 	ret = drv_bo_from_format(bo, create_dumb.pitch, 1, height, format);
