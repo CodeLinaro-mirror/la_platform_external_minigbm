@@ -669,6 +669,8 @@ static int xe_bo_compute_metadata(struct bo *bo, uint32_t width, uint32_t height
 		uint32_t align = xe->graphics_version >= 30 ? 256 : 32;
 		uint32_t stride = ALIGN(width, align);
 		ret = drv_bo_from_format(bo, stride, 1, height, format);
+		if (ret)
+			return ret;
 		bo->meta.total_size = ALIGN(bo->meta.total_size, getpagesize());
 	} else if (modifier == I915_FORMAT_MOD_Y_TILED_CCS) {
 		/*

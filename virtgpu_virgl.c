@@ -626,7 +626,9 @@ static int virgl_3d_bo_create(struct bo *bo, uint32_t width, uint32_t height, ui
 
 	if (virgl_supports_combination_natively(bo->drv, format, use_flags)) {
 		stride = drv_stride_from_format(format, width, 0);
-		drv_bo_from_format(bo, stride, 1, height, format);
+		ret = drv_bo_from_format(bo, stride, 1, height, format);
+		if (ret)
+			return ret;
 	} else {
 		assert(virgl_supports_combination_through_emulation(bo->drv, format, use_flags));
 

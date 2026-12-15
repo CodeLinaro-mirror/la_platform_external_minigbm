@@ -144,6 +144,7 @@ static int msm_calculate_layout(struct bo *bo)
 		bo->meta.sizes[1] = bo->meta.total_size - bo->meta.sizes[0];
 	} else {
 		uint32_t stride, alignw, alignh;
+		int ret;
 
 		alignw = ALIGN(width, get_pitch_alignment(bo));
 		/* HAL_PIXEL_FORMAT_YV12 requires that the buffer's height not be aligned.
@@ -161,7 +162,9 @@ static int msm_calculate_layout(struct bo *bo)
 		stride = drv_stride_from_format(bo->meta.format, alignw, 0);
 
 		/* Calculate size and assign stride, size, offset to each plane based on format */
-		drv_bo_from_format(bo, stride, 1, alignh, bo->meta.format);
+		ret = drv_bo_from_format(bo, stride, 1, alignh, bo->meta.format);
+		if (ret)
+			return ret;
 		if (bo->meta.format == DRM_FORMAT_YVU420_ANDROID ||
 		    bo->meta.format == DRM_FORMAT_YVU420) {
 			const uint32_t u_size =

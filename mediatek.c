@@ -495,7 +495,10 @@ static int mediatek_bo_create_with_modifiers(struct bo *bo, uint32_t width, uint
 					 (32 / drv_vertical_subsampling_from_format(format, plane));
 		}
 
-		drv_bo_from_format_and_padding(bo, stride, 1, aligned_height, format, padding);
+		ret =
+		    drv_bo_from_format_and_padding(bo, stride, 1, aligned_height, format, padding);
+		if (ret)
+			return ret;
 	} else {
 #ifdef USE_EXTRA_PADDING_FOR_YVU420
 		/*
@@ -522,7 +525,9 @@ static int mediatek_bo_create_with_modifiers(struct bo *bo, uint32_t width, uint
 		if (format == DRM_FORMAT_NV12)
 			height = ALIGN(height, 16);
 #endif
-		drv_bo_from_format(bo, stride, 1, height, format);
+		ret = drv_bo_from_format(bo, stride, 1, height, format);
+		if (ret)
+			return ret;
 
 #ifdef USE_EXTRA_PADDING_FOR_YVU420
 		if (is_format_yv12 && is_texture && height_mod) {
@@ -576,7 +581,9 @@ static int mediatek_bo_create_with_modifiers(struct bo *bo, uint32_t width, uint
 			 * and instead allocate intermediate MT2T buffers within the video HAL.
 			 */
 			stride = (stride / 8) * 5;
-			drv_bo_from_format(bo, stride, 1, height, format);
+			ret = drv_bo_from_format(bo, stride, 1, height, format);
+			if (ret)
+				return ret;
 			heap_data.len = bo->meta.total_size;
 		}
 

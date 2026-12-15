@@ -450,7 +450,14 @@ int drv_dumb_bo_create_ex(struct bo *bo, uint32_t width, uint32_t height, uint32
 		return -errno;
 	}
 
-	drv_bo_from_format(bo, create_dumb.pitch, 1, height, format);
+	ret = drv_bo_from_format(bo, create_dumb.pitch, 1, height, format);
+	if (ret) {
+		struct drm_mode_destroy_dumb destroy_dumb = { 0 };
+
+		destroy_dumb.handle = create_dumb.handle;
+		drmIoctl(bo->drv->fd, DRM_IOCTL_MODE_DESTROY_DUMB, &destroy_dumb);
+		return ret;
+	}
 
 	bo->handle.u32 = create_dumb.handle;
 
