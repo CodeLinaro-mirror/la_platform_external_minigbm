@@ -27,6 +27,7 @@
 
 #define PIPE_TEXTURE_2D 2
 
+#ifdef __ANDROID__
 // This comes from a combination of SwiftShader's VkPhysicalDeviceLimits::maxFramebufferWidth and
 // VkPhysicalDeviceLimits::maxImageDimension2D (see https://crrev.com/c/1917130).
 #define ANGLE_ON_SWIFTSHADER_MAX_TEXTURE_2D_SIZE 8192
@@ -36,6 +37,9 @@
 #endif
 #define VIRGL_2D_MAX_TEXTURE_2D_SIZE                                                               \
 	MIN(ANGLE_ON_SWIFTSHADER_MAX_TEXTURE_2D_SIZE, MESA_LLVMPIPE_MAX_TEXTURE_2D_SIZE)
+#else
+#define VIRGL_2D_MAX_TEXTURE_2D_SIZE MESA_LLVMPIPE_MAX_TEXTURE_2D_SIZE
+#endif
 
 static const uint32_t render_target_formats[] = { DRM_FORMAT_ABGR8888, DRM_FORMAT_ARGB8888,
 						  DRM_FORMAT_RGB565, DRM_FORMAT_XBGR8888,

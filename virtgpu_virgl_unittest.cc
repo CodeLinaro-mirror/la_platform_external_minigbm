@@ -29,16 +29,18 @@ constexpr int kFakeDrmFd = 42;
 int resource_create_count = 0;
 struct drm_virtgpu_resource_create last_resource_create = {};
 uint32_t next_bo_handle = 1;
+bool fake_3d_features = true;
 
 /*
  * Creates a virtgpu_virgl driver backed by the fake ioctls below, which
  * emulate a 3D-capable virtio-gpu device whose host renderer only samples
  * from R8, so that multi-planar formats take the emulated buffer path.
  */
-struct driver *create_virgl_driver()
+struct driver *create_virgl_driver(bool enable_3d = true)
 {
 	resource_create_count = 0;
 	memset(&last_resource_create, 0, sizeof(last_resource_create));
+	fake_3d_features = enable_3d;
 	return drv_create(kFakeDrmFd, &backend_virtgpu);
 }
 
@@ -50,7 +52,7 @@ extern "C" int drmIoctl(int fd, unsigned long request, void *arg)
 	case DRM_IOCTL_VIRTGPU_GETPARAM: {
 		struct drm_virtgpu_getparam *get_param = (struct drm_virtgpu_getparam *)arg;
 		if (get_param->param == VIRTGPU_PARAM_3D_FEATURES) {
-			*(uint32_t *)(uintptr_t)get_param->value = 1;
+			*(uint32_t *)(uintptr_t)get_param->value = fake_3d_features ? 1 : 0;
 			return 0;
 		}
 		errno = EINVAL;
@@ -74,6 +76,15 @@ extern "C" int drmIoctl(int fd, unsigned long request, void *arg)
 		create->res_handle = create->bo_handle;
 		return 0;
 	}
+	case DRM_IOCTL_MODE_CREATE_DUMB: {
+		struct drm_mode_create_dumb *create = (struct drm_mode_create_dumb *)arg;
+		create->handle = next_bo_handle++;
+		create->pitch = create->width * (create->bpp / 8);
+		create->size = (uint64_t)create->pitch * create->height;
+		return 0;
+	}
+	case DRM_IOCTL_MODE_DESTROY_DUMB:
+		return 0;
 	case DRM_IOCTL_GEM_CLOSE:
 		return 0;
 	default:
@@ -245,3 +256,28 @@ TEST(virtgpu_virgl_unit_test, use_flags_bind_mapping)
 	drv_destroy(drv);
 }
 
+TEST(virtgpu_virgl_unit_test, virgl_2d_max_texture_size)
+{
+	struct driver *drv = create_virgl_driver(/*enable_3d=*/false);
+	ASSERT_TRUE(drv);
+
+#ifdef __ANDROID__
+	constexpr uint32_t expected_max = 8192;
+#else
+	constexpr uint32_t expected_max = 16384;
+#endif
+	EXPECT_EQ(drv_get_max_texture_2d_size(drv), expected_max);
+
+	struct bo *bo = drv_bo_create(drv, expected_max, 8, DRM_FORMAT_ABGR8888, BO_USE_RENDERING);
+	ASSERT_TRUE(bo);
+	EXPECT_EQ(drv_bo_get_width(bo), expected_max);
+	EXPECT_EQ(drv_bo_get_height(bo), 8u);
+	drv_bo_destroy(bo);
+
+	errno = 0;
+	EXPECT_EQ(drv_bo_create(drv, expected_max + 1, 8, DRM_FORMAT_ABGR8888, BO_USE_RENDERING),
+		  nullptr);
+	EXPECT_EQ(errno, EINVAL);
+
+	drv_destroy(drv);
+}
